@@ -4,6 +4,8 @@ Invoke-WithCleanJavaEnvironment {
     $jdk = Get-LabJdk
     & (Join-Path $PSScriptRoot 'run-lab.ps1') -CompileOnly
     $repo = Split-Path $PSScriptRoot -Parent
+    $outputDirectory = Join-Path $repo 'build'
+    New-Item -ItemType Directory -Path $outputDirectory -Force | Out-Null
     $catalog = Get-Content (Join-Path $PSScriptRoot 'labs.json') -Raw | ConvertFrom-Json
     $modulesByClass = @{}
     foreach ($entry in $catalog.PSObject.Properties) { $modulesByClass[$entry.Value] = $entry.Name }
@@ -17,8 +19,8 @@ Invoke-WithCleanJavaEnvironment {
         $tokens = @('-Xmx64m') + $Flags + @('-jar', $jar) + $Arguments
         # Bound every JVM: a broken concurrency experiment must not hang verification.
         $script:checkNumber++
-        $out = Join-Path $repo ('build/check-' + $script:checkNumber + '-' + $Class + '.out')
-        $err = Join-Path $repo ('build/check-' + $script:checkNumber + '-' + $Class + '.err')
+        $out = Join-Path $outputDirectory ('check-' + $script:checkNumber + '-' + $Class + '.out')
+        $err = Join-Path $outputDirectory ('check-' + $script:checkNumber + '-' + $Class + '.err')
         $quoted = @($tokens | ForEach-Object { '"' + $_ + '"' })
         $startInfo = New-Object System.Diagnostics.ProcessStartInfo
         $startInfo.FileName = $jdk['java']
@@ -91,7 +93,11 @@ Invoke-WithCleanJavaEnvironment {
     $faultCatalog = Get-Content (Join-Path $PSScriptRoot 'gc-faults.json') -Raw -Encoding UTF8 | ConvertFrom-Json
     foreach ($entry in $faultCatalog.PSObject.Properties) {
         $scenario = $entry.Value
-        Assert-Text (Invoke-LabCheck $scenario.main -Flags @($scenario.jvmArgs) -Arguments @($scenario.smokeArgs)) 'status=completed'
+        $output = Invoke-LabCheck $scenario.main -Flags @($scenario.jvmArgs) -Arguments @($scenario.smokeArgs)
+        Assert-Text $output 'status=completed'
+        if ($entry.Name -eq 'gc-retention') {
+            Assert-Text $output 'retainedPayloadKiB=8192'
+        }
     }
     Write-Output 'PASS: all 22 labs; core semantics and bounded fault-scenario controls checked.'
 }

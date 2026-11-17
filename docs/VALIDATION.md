@@ -2,6 +2,15 @@
 
 **导航：** [学习路线](README.md) · [完整课程](CURRICULUM.md)
 
+## 首次运行与缓存淘汰优化验证（2026-11-17）
+
+- `verify-labs.ps1` 在写检查日志前显式创建 `build/`。将当前受版本管理的文件复制到独立目录，确认其中没有 `build/` 或 `target/` 后，直接运行 `powershell -NoProfile -ExecutionPolicy RemoteSigned -File ./scripts/verify-labs.ps1`：22 个实验打包和全部入口检查通过，日志目录及首项检查日志自动创建。
+- `gc-retention` 改用 `ArrayDeque` 从队首淘汰、队尾加入，保留 fixed 的 8 MiB payload 容量约束和 fault 的持续保留行为，消除原 `ArrayList` 头部删除时的引用搬移。
+- 缓存测试覆盖 32、128、129、2048 块（每块 64 KiB），分别检查未满、边界、首次淘汰和多轮淘汰；另用 5000 块、每块 3 KiB 验证最终 payload 为 8190 KiB。断言输出的保留块数上限及最终 payload，不对 GC 次数或时延作断言。
+- 小负载 fault 对照保留 129 块 × 64 KiB，即 8256 KiB，确认容量限制仅作用于 fixed；该用例无需触发 OOM。打包入口回归也改为 fixed 分配 512 块，并校验最终 payload 为 8192 KiB。
+- 根目录 `./mvnw.cmd -B -ntp verify`：22 个实验构建成功，**51 项测试通过**，无失败、错误或跳过；其中缓存实验 7 项。`git diff --check` 通过。
+- 环境为 Windows、Oracle HotSpot `25.0.5.0.2+1-LTS-2`。本轮验证范围为本机 JVM 与 PowerShell，未新增容器实测或性能基准结论；既有 GC 信号快照仍代表其原记录版本的单次观察。
+
 ## 全部图解可读性检查（2026-11-12）
 
 - 逐张渲染并目视检查全部 22 张图；将 12 张自动布局图改为固定布局 SVG，长文字换行、复杂流程纵向展开，图内字号至少 18。

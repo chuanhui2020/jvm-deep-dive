@@ -33,6 +33,10 @@ java -Xms32m -Xmx32m -XX:+UseG1GC -jar target/lab.jar fixed 2048 64 1
 docker build -t jvm-lab-gc-retention:local .
 ```
 
+缓存使用 `ArrayDeque`：fixed 达到容量后先移除队首，再把新块加入队尾，避免每次淘汰都移动其余引用。payload 上限为 `floor(8192 / blockKiB) * blockKiB` KiB，不包含数组对象头、集合和其他 JVM 开销；fault 持续保留新块。
+
+`verify` 的隔离 JVM 测试覆盖未满、恰好满、首次淘汰、反复淘汰，以及块大小不能整除 8 MiB 的情况；断言最终 payload 和运行中报告的块数上限。另外以不会耗尽堆的小负载确认 fault 可以超过 fixed 的容量。测试不依赖具体 GC 次数或耗时。
+
 故障程序有界运行，预期 OOM 可能被教学代码捕获以保留诊断窗口；退出码 0 不证明没有异常。实际 GC 事件必须由日志确认。镜像默认写日志到 `/data`，需挂载可写目录；Pod 清单已配置 emptyDir。`LAB_START_DELAY_SECONDS` 默认 10，结束保留 300 秒。
 
 `k8s/job-fault.yaml` 和 `job-fixed.yaml` 分别部署对照；`job.yaml` 是 fault 的同名快捷副本，不要重复部署两份同名 Job。大多数资源上限 1 CPU/512Mi，CPU 限流场景的 fault 刻意改为 100m。

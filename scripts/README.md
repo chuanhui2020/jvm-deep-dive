@@ -19,4 +19,6 @@
 ./scripts/verify-gc-evidence.ps1
 ```
 
+`verify-labs.ps1` 会自动创建 `build/` 保存检查日志，新克隆无需先运行其他脚本。缓存保留场景会执行超过容量的分配，并校验最终 payload 为 8 MiB。
+
 Linux/macOS 本机开发可直接使用各项目 Maven Wrapper 和 java；Minikube 主流程在不同终端使用相同的 minikube/kubectl 命令。

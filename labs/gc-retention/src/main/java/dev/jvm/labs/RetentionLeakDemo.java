@@ -1,10 +1,10 @@
 package dev.jvm.labs;
 
-import java.util.ArrayList;
-import java.util.List;
+import java.util.ArrayDeque;
+import java.util.Deque;
 
 public final class RetentionLeakDemo {
-    private static final List<byte[]> CACHE = new ArrayList<>();
+    private static final Deque<byte[]> CACHE = new ArrayDeque<>();
 
     public static void main(String[] args) throws InterruptedException {
         String mode = LabSupport.mode(args);
@@ -16,10 +16,10 @@ public final class RetentionLeakDemo {
         int cap = Math.max(1, 8 * 1024 / blockKiB);
         try {
             for (int i = 0; i < steps; i++) {
-                if (mode.equals("fixed") && CACHE.size() >= cap) {
+                if (!fault && CACHE.size() >= cap) {
                     CACHE.removeFirst();
                 }
-                CACHE.add(new byte[blockKiB * 1024]);
+                CACHE.addLast(new byte[blockKiB * 1024]);
                 if ((i & 63) == 0) {
                     System.out.println("retainedBlocks=" + CACHE.size());
                     LabSupport.status("retaining");
