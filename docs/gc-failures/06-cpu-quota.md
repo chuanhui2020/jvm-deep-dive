@@ -25,18 +25,41 @@ request 用于调度和竞争权重等，limit 才是本组故意改变的配额
 
 ## 3. 重现和取证
 
+在仓库根目录构建一次镜像。终端 A 给本次 Job 加上启动录制，JFR 就能覆盖 10 秒启动延迟和随后的 30 秒负载。`JDK_JAVA_OPTIONS` 向 Java 启动器追加录制参数，堆、收集器和 GC 日志沿用镜像配置。
+
 ```powershell
 minikube -p jvm-lab image build -t jvm-lab-cpu-throttle:local labs/cpu-throttle
-kubectl --context jvm-lab -n jvm-labs apply -f labs/cpu-throttle/k8s/job-fault.yaml
-$labPod = kubectl --context jvm-lab -n jvm-labs get pod -l job-name=cpu-throttle-fault -o jsonpath='{.items[0].metadata.name}'
-kubectl --context jvm-lab -n jvm-labs logs -f $labPod -c lab
-kubectl --context jvm-lab -n jvm-labs exec $labPod -c lab -- cat /sys/fs/cgroup/cpu.max
-kubectl --context jvm-lab -n jvm-labs exec $labPod -c lab -- cat /sys/fs/cgroup/cpu.stat
-kubectl --context jvm-lab -n jvm-labs exec $labPod -c lab -- jcmd 1 VM.flags
-kubectl --context jvm-lab -n jvm-labs exec $labPod -c lab -- jcmd 1 JFR.start name=cpu settings=profile duration=20s filename=/data/cpu.jfr
+$mode = 'fault'
+$job = "cpu-throttle-$mode"
+kubectl --context jvm-lab set env --local -f "labs/cpu-throttle/k8s/job-$mode.yaml" 'JDK_JAVA_OPTIONS=-XX:StartFlightRecording=name=cpu,settings=profile' -o yaml |
+    kubectl --context jvm-lab -n jvm-labs apply -f -
 ```
 
-程序会尝试打印 cgroup v2 cpu.stat 的前后快照。路径未挂载或在 Windows 时会标记不可用；此时不应伪造 throttling 结论。对相同 cgroup、相同窗口计算：
+在终端 B 跟随日志。终端 A 可继续采样。做 fixed 对照时将此处的 Job 名改为 `cpu-throttle-fixed`。
+
+```powershell
+kubectl --context jvm-lab -n jvm-labs logs -f job/cpu-throttle-fault -c lab --pod-running-timeout=120s
+```
+
+看到 `cpuStatBefore=` 后，在终端 A 读取配额和工作期计数。实验程序也会在负载前后自动打印 `cpuStatBefore` 和 `cpuStatAfter`，用这两个快照计算整个工作期的增量。
+
+```powershell
+kubectl --context jvm-lab -n jvm-labs exec "job/$job" -c lab -- cat /sys/fs/cgroup/cpu.max /sys/fs/cgroup/cpu.stat
+```
+
+看到 `phase=after holdSeconds=300` 后，在终端 A 停止录制并导出。将文件复制到本机后即可结束终端 B 的日志跟随。
+
+```powershell
+kubectl --context jvm-lab -n jvm-labs exec "job/$job" -c lab -- env -u JAVA_TOOL_OPTIONS -u JDK_JAVA_OPTIONS jcmd 1 JFR.stop name=cpu filename=/data/cpu.jfr
+kubectl --context jvm-lab -n jvm-labs exec "job/$job" -c lab -- env -u JAVA_TOOL_OPTIONS -u JDK_JAVA_OPTIONS jfr summary /data/cpu.jfr
+$labPod = kubectl --context jvm-lab -n jvm-labs get pod -l "job-name=$job" -o jsonpath='{.items[0].metadata.name}'
+$destination = "build/$job-$(Get-Date -Format yyyyMMdd-HHmmss)"
+New-Item -ItemType Directory -Force -Path $destination | Out-Null
+kubectl --context jvm-lab -n jvm-labs cp "${labPod}:/data" "$destination/data" -c lab
+kubectl --context jvm-lab -n jvm-labs logs $labPod -c lab > "$destination/console.log"
+```
+
+cgroup v2 的路径未挂载或在 Windows 本机运行时，程序会把快照标为 `unavailable`。取得同一 cgroup 在工作期两端的计数后，按下式计算。
 
 ```text
 delta_nr_throttled = end.nr_throttled - start.nr_throttled
@@ -57,7 +80,7 @@ JFR 中执行采样和线程状态有助于发现热点、锁及停顿，但采�
 
 ## 5. 修复与回归
 
-导出 fault 日志后应用 `job-fixed.yaml`，两组尽量顺序运行在同类节点，固定镜像 digest、JDK 构建、堆、线程及请求负载。记录 CPU limit 放宽后是否减少限流，延迟与吞吐是否改善。一次观察有波动时重复有限轮次，不把演示当成严谨性能排名。
+导出 fault 证据后，用 `kubectl --context jvm-lab -n jvm-labs delete job cpu-throttle-fault` 释放资源。将 §3 中的 `$mode` 改为 `'fixed'`，从设置 Job 名起重复相同的录制、采样和导出步骤。两组复用同一镜像、JDK、堆和工作线程配置，比较放宽 CPU limit 后的限流增量、延迟和吞吐。
 
 业务措施包括放宽 CPU limit、设置合理 request、扩容和削峰、减少分配与无效计算、控制并发。增加 GC 线程不能创造 CPU；可能更快耗尽额度。换低停顿收集器也不能消除配额不足，反而可能对并发 CPU 余量有不同需求。这里仅改变 limit，便于判断这一因素；后续调优再一次改一个变量。
 

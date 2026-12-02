@@ -66,9 +66,9 @@ ZGC 把大量工作并发进行，但应用仍需要可满足当前请求的空�
 本项目的 fault/fixed Job 默认都是 1 CPU、512MiB 内存上限，Java 堆仍为 32 MiB。先分别顺序运行，导出日志再做下一组，避免两个压力 Pod 同时争抢宿主机资源。
 
 ```powershell
-kubectl --context jvm-lab -n jvm-labs logs -f job/zgc-stall-fault -c lab
-kubectl --context jvm-lab -n jvm-labs exec job/zgc-stall-fault -c lab -- jcmd 1 VM.flags
-kubectl --context jvm-lab -n jvm-labs exec job/zgc-stall-fault -c lab -- jcmd 1 GC.heap_info
+kubectl --context jvm-lab -n jvm-labs exec job/zgc-stall-fault -c lab -- env -u JAVA_TOOL_OPTIONS jcmd 1 VM.flags
+kubectl --context jvm-lab -n jvm-labs exec job/zgc-stall-fault -c lab -- env -u JAVA_TOOL_OPTIONS jcmd 1 GC.heap_info
+kubectl --context jvm-lab -n jvm-labs logs job/zgc-stall-fault -c lab
 ```
 
 工作结束后的 hold 不再分配，应在工作阶段录制压力。需要更长窗口时修改 seconds 和 Job 总截止时间；不能把没再分配时的低等待量当作修复。

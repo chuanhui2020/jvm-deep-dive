@@ -8,7 +8,7 @@
 
 ## Pod 主流程与本机辅助路径
 
-先完成 [Minikube 环境 smoke](PODS.md#1-创建学习环境)，再按 [项目清单](PODS.md#3-选择一个实验)选择单个 Job。在 Pod 内运行 `jcmd 1 ...`；查看字节码时可运行 `kubectl --context jvm-lab -n jvm-labs exec job/jvm-bytecode -c lab -- javap -classpath /app/lab.jar -p -c -v dev.jvm.labs.BytecodeDemo`。
+先完成 [Minikube 环境 smoke](PODS.md#1-创建学习环境)，再按 [项目清单](PODS.md#3-选择一个实验)选择单个 Job。在 Pod 内用 `env -u JAVA_TOOL_OPTIONS jcmd 1 VM.flags` 查看实验 JVM 的参数。查看字节码时可运行 `kubectl --context jvm-lab -n jvm-labs exec job/jvm-bytecode -c lab -- env -u JAVA_TOOL_OPTIONS javap -classpath /app/lab.jar -p -c -v dev.jvm.labs.BytecodeDemo`。
 
 修改 JVM/应用参数时，复制该 Job 清单到自己的证据目录，完整修改 env/args 后重新创建；不要将本机脚本的参数误认为已作用于 Pod。
 

@@ -2,6 +2,26 @@
 
 **导航：** [学习路线](README.md) · [完整课程](CURRICULUM.md)
 
+## Pod 取证与 GC 日志回归
+
+2026-12-02，在 Windows、Oracle HotSpot `25.0.5.0.2+1-LTS-2` 上完成以下检查。可以从仓库根目录依次复验构建、打包入口和取证脚本。
+
+```powershell
+./mvnw.cmd -B -ntp verify
+./scripts/verify-labs.ps1
+./scripts/verify-gc-evidence.ps1
+```
+
+| 检查项 | 实际结果 |
+| --- | --- |
+| 构建与入口 | 22 个实验模块构建成功，51 项 JUnit 测试通过，全部打包入口检查通过。 |
+| 故障摘要 | 正常完成的小负载在 JVM 参数中回显 OOM 标记时，`caughtOom=false`。非法负载回显完成标记时，`workloadCompleted=false`。另一次受限直接内存实验实际捕获 OOM 并正常结束，两个字段均为 `true`。 |
+| 轮转日志 | 用逐行解析器重读 2026-11-12 留存的 14 组日志。每组核对 Full GC、显式 Full GC、发生疏散失败的 GC 数、疏散失败相关文字提及数和 Allocation Stall 事件数，70 项均与当时的 `result.json` 一致。 |
+| JFR 与诊断工具 | 在本机启动 CPU 实验时开启录制，工作结束后在保留期用 `jcmd` 停止并写出 JFR。`jfr summary` 读到了 GC 事件。清除工具进程继承的实验参数后，采样期间只生成一份实验 GC 日志。 |
+| Kubernetes 清单 | 本地渲染了 CPU 实验的 fault 和 fixed Job，确认两组使用相同的启动录制参数，CPU limit 分别为 100m 和 1 核。 |
+
+本轮环境没有配置 Kubernetes 上下文。Minikube 镜像构建、Pod smoke、真实 CPU 限流增量与容器 `OOMKilled` 仍待集群实测。[CPU 工作期采样](gc-failures/06-cpu-quota.md#3-重现和取证) · [容器内存取证](gc-failures/05-container-budget.md)
+
 ## 首次运行与缓存淘汰优化验证（2026-11-17）
 
 - `verify-labs.ps1` 在写检查日志前显式创建 `build/`。将当前受版本管理的文件复制到独立目录，确认其中没有 `build/` 或 `target/` 后，直接运行 `powershell -NoProfile -ExecutionPolicy RemoteSigned -File ./scripts/verify-labs.ps1`：22 个实验打包和全部入口检查通过，日志目录及首项检查日志自动创建。

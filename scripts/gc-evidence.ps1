@@ -1,26 +1,54 @@
 # Count completed event records, never phase starts or per-worker statistics.
 function Get-GcLogSignals {
-    param([AllowEmptyString()][string]$Logs)
+    [CmdletBinding(DefaultParameterSetName = 'Text')]
+    param(
+        [Parameter(ParameterSetName = 'Text', Position = 0)]
+        [AllowEmptyString()][string]$Logs,
+        [Parameter(Mandatory, ParameterSetName = 'Files')]
+        [AllowEmptyCollection()][IO.FileInfo[]]$LogFiles
+    )
 
-    $available = $Logs -match '\[gc(?:,|\s*\])'
-    if (-not $available) {
-        return [pscustomobject]@{
-            gcLogEvidenceAvailable = $false
-            fullGcSummaryLines = $null
-            explicitSystemGcFullLines = $null
-            evacuationFailureCollections = $null
-            evacuationFailureMentions = $null
-            allocationStallEvents = $null
+    $counts = [ordered]@{
+        fullGcSummaryLines = 0
+        explicitSystemGcFullLines = 0
+        evacuationFailureCollections = 0
+        evacuationFailureMentions = 0
+        allocationStallEvents = 0
+    }
+    $available = $false
+    $failedCollections = [Collections.Generic.HashSet[string]]::new()
+    $sources = $LogFiles
+    if ($PSCmdlet.ParameterSetName -eq 'Text') { $sources = @($Logs) }
+    foreach ($source in $sources) {
+        $reader = if ($source -is [IO.FileInfo]) { $source.OpenText() } else { [IO.StringReader]::new($source) }
+        try {
+            while ($null -ne ($line = $reader.ReadLine())) {
+                if (-not $available -and $line -match '\[gc(?:,|\s*\])') { $available = $true }
+
+                if ($line.Contains('Pause Full') -and $line -cmatch '\[gc\s*\].*Pause Full.*\d+(?:\.\d+)?ms') {
+                    $counts.fullGcSummaryLines++
+                    if ($line -cmatch 'Pause Full.*System\.gc\(\).*\d+(?:\.\d+)?ms') {
+                        $counts.explicitSystemGcFullLines++
+                    }
+                }
+                if ($line -match 'Evacuation Fail|To-space exhausted') {
+                    $counts.evacuationFailureMentions += [regex]::Matches($line, '(?i)Evacuation Fail|To-space exhausted').Count
+                    if ($line -cmatch '\[gc\s*\].*GC\((\d+)\).*Pause Young.*\(Evacuation Failure[^)]*\)') {
+                        [void]$failedCollections.Add($Matches[1])
+                    }
+                }
+                if ($line.Contains('Allocation Stall (')) {
+                    $counts.allocationStallEvents += [regex]::Matches($line, 'Allocation Stall \(').Count
+                }
+            }
+        } finally {
+            $reader.Dispose()
         }
     }
-    return [pscustomobject]@{
-        gcLogEvidenceAvailable = $true
-        fullGcSummaryLines = [regex]::Matches($Logs, '(?m)\[gc\s*\].*Pause Full.*\d+(?:\.\d+)?ms').Count
-        explicitSystemGcFullLines = [regex]::Matches($Logs, '(?m)\[gc\s*\].*Pause Full.*System\.gc\(\).*\d+(?:\.\d+)?ms').Count
-        evacuationFailureCollections = @([regex]::Matches($Logs,
-            '(?m)\[gc\s*\].*GC\((\d+)\).*Pause Young.*\(Evacuation Failure[^)]*\)') |
-            ForEach-Object { $_.Groups[1].Value } | Select-Object -Unique).Count
-        evacuationFailureMentions = [regex]::Matches($Logs, '(?im)Evacuation Fail|To-space exhausted').Count
-        allocationStallEvents = [regex]::Matches($Logs, 'Allocation Stall \(').Count
+    $counts.evacuationFailureCollections = $failedCollections.Count
+    if (-not $available) {
+        foreach ($key in @($counts.Keys)) { $counts[$key] = $null }
     }
+    $counts.gcLogEvidenceAvailable = $available
+    return [pscustomobject]$counts
 }

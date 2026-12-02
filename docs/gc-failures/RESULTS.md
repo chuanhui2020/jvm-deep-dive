@@ -78,6 +78,6 @@ message=Metaspace
 
 ## 5. 构建和未验证边界
 
-根 Maven verify：22 个独立项目，46 项测试通过。测试验证受限 fixed 负载与非法参数，不断言故障事件数量。容器 OOMKilled 与 CPU throttling 需要实际 Kubernetes/cgroup，本轮未实测；Docker 引擎和集群 API 均不可连接。详见 [容器预算](05-container-budget.md)与 [CPU 限流](06-cpu-quota.md)。
+生成这份快照时（2026-11-12），根 Maven 构建验证了 22 个独立项目，46 项测试通过。2026-12-02 使用逐行解析器复算上述 14 组原始日志，每组 5 项计数均与当时的摘要一致。容器 OOMKilled 和 CPU 限流仍需在有实际资源限制的 Pod 中观测。[后续验证记录](../VALIDATION.md#pod-取证与-gc-日志回归)
 
 轮转计数只代表保留窗口。不同机器、JDK 构建、日志级别和诊断预留会改变时序；这份快照的作用是证明这些 JVM 信号确实出现，并展示如何避免把计数误当因果结论。

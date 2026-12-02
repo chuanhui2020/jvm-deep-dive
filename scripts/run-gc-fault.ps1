@@ -100,15 +100,14 @@ Invoke-WithCleanJavaEnvironment {
     [IO.File]::WriteAllText((Join-Path $EvidenceDir 'stdout.log'), $stdout.Result)
     [IO.File]::WriteAllText((Join-Path $EvidenceDir 'stderr.log'), $stderr.Result)
     $logFiles = @(Get-ChildItem -LiteralPath $EvidenceDir -Filter 'jvm.log*' -File)
-    $logs = ($logFiles | ForEach-Object { [IO.File]::ReadAllText($_.FullName) }) -join "`n"
-    $signals = Get-GcLogSignals -Logs $logs
+    $signals = Get-GcLogSignals -LogFiles $logFiles
     $summary = [ordered]@{
         lab = $Lab
         mode = $Mode
         scope = 'local-jvm; no container resource enforcement is provided by this script'
         completed = $finished
         timedOut = -not $finished
-        workloadCompleted = $stdout.Result.Contains('status=completed')
+        workloadCompleted = $stdout.Result -cmatch '(?m)^status=completed\r?$'
         startedAtUtc = $startedAt.ToString('o')
         elapsedMilliseconds = $elapsed.ElapsedMilliseconds
         exitCode = $process.ExitCode
@@ -121,7 +120,7 @@ Invoke-WithCleanJavaEnvironment {
         evacuationFailureCollections = $signals.evacuationFailureCollections
         evacuationFailureMentions = $signals.evacuationFailureMentions
         allocationStallEvents = $signals.allocationStallEvents
-        caughtOom = $stdout.Result.Contains('caught=java.lang.OutOfMemoryError')
+        caughtOom = $stdout.Result -cmatch '(?m)^caught=java\.lang\.OutOfMemoryError\r?$'
         interpretation = 'Signal counts are observations, not correctness assertions or causal proof.'
     }
     $summary | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (Join-Path $EvidenceDir 'result.json') -Encoding UTF8

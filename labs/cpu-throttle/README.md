@@ -2,7 +2,7 @@
 
 ## 主入口：Minikube Pod
 
-先按 [Pod 主手册](../../docs/PODS.md)创建 profile `jvm-lab` 和 namespace `jvm-labs`。然后从本实验目录执行；构建与 JDK 在 Minikube 节点完成，宿主机不需要 PowerShell 启动器：
+先按 [Pod 主手册](../../docs/PODS.md)创建 profile `jvm-lab` 和 namespace `jvm-labs`。需要对照 JFR 和 cgroup 数据时，从仓库根目录执行[工作期取证步骤](../../docs/gc-failures/06-cpu-quota.md#3-重现和取证)，在创建 Job 时开启录制。只观察控制台输出时，从本实验目录执行以下命令。
 
 ```sh
 minikube -p jvm-lab image build -t jvm-lab-cpu-throttle:local .

@@ -82,7 +82,7 @@ kubectl --context jvm-lab -n jvm-labs logs -f job/g1-evacuation-fault -c lab --p
 
 隔离覆盖 JDK 检查、Maven 构建和实际实验，返回或抛错时恢复调用终端的原环境；通用 run-lab 与 verify-labs 采用相同规则，避免系统预设收集器混入对照。相对 EvidenceDir 按 PowerShell 当前目录解析，支持含空格路径。[JDK 25 启动选项](https://docs.oracle.com/en/java/javase/25/docs/specs/man/java.html)
 
-result.json 的 `completed` 只说明子进程在超时前退出；`workloadCompleted` 表示程序输出了完成标记，`exitCode` 和 `caughtOom` 仍需分别检查。`timedOut`、开始时间和经过毫秒用于核对窗口。`gcLogEvidenceAvailable=false` 时事件计数为 null，表示日志证据不可用；有 GC 日志且某个事件未观察到，才记录零。即使日志存在，用户覆盖日志级别/选择器或轮转也会缩小证据范围，不能据零推断绝无对应事件。
+result.json 的 `completed` 表示子进程在超时前退出。`workloadCompleted` 和 `caughtOom` 分别匹配 stdout 中完整的 `status=completed` 和 `caught=java.lang.OutOfMemoryError` 行。`exitCode`、`timedOut`、开始时间和经过毫秒用于核对退出状态与观测窗口。脚本逐行统计所有保留的 GC 日志，同一 GC ID 的疏散失败跨文件去重。`gcLogEvidenceAvailable=false` 时事件计数为 null，表示日志证据不可用；有 GC 日志且某个事件未观察到，才记录零。即使日志存在，用户覆盖日志级别/选择器或轮转也会缩小证据范围，不能据零推断绝无对应事件。
 
 构建后可执行可重复的取证回归，无需 Pester，也不触发故意耗尽内存的负载：
 

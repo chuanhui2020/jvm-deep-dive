@@ -23,7 +23,7 @@ kubectl --context jvm-lab -n jvm-labs wait --for=condition=complete job/jvm-mini
 kubectl --context jvm-lab -n jvm-labs logs job/jvm-minikube-smoke -c lab
 ```
 
-完成环境检查后，按 [Pod 手册](docs/PODS.md)选择实验、采集日志和 JFR。
+完成环境检查后，可选一个实验练习在 Pod 内连接 `jcmd` 并导出 JFR。做 CPU 配额对照时，从 JVM 启动开始录制，用工作期前后的 `cpu.stat` 快照计算限流增量。[Pod 取证步骤](docs/PODS.md#4-在工作期取证) · [CPU 配额实验](docs/gc-failures/06-cpu-quota.md#3-重现和取证)
 
 ## 本机开发
 
@@ -34,4 +34,4 @@ kubectl --context jvm-lab -n jvm-labs logs job/jvm-minikube-smoke -c lab
 ./mvnw verify
 ```
 
-Windows 使用 `./mvnw.cmd`。PowerShell 脚本仅作 [本机辅助工具](scripts/README.md)。
+Windows 使用 `./mvnw.cmd verify`。验证打包入口或修改取证脚本时，再运行对应的 PowerShell 回归。[脚本与命令](scripts/README.md) · [验证结果与待测环境](docs/VALIDATION.md#pod-取证与-gc-日志回归)

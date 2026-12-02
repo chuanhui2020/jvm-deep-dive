@@ -101,21 +101,21 @@ kubectl --context jvm-lab -n jvm-labs logs -f job/g1-evacuation-fault -c lab --p
 
 ## 4. 在工作期取证
 
-另开终端，在开始延迟内录制；以下仍以同一故障 Job 为例：
+另开终端，在开始延迟内优先启动 JFR。镜像的 `JAVA_TOOL_OPTIONS` 包含实验 JVM 的 GC 配置和日志路径。用 `env -u JAVA_TOOL_OPTIONS` 启动诊断工具，可以避免工具自身的 JVM 打开或轮转同一个日志文件。
 
 ```sh
-kubectl --context jvm-lab -n jvm-labs exec job/g1-evacuation-fault -c lab -- jcmd 1 VM.version
-kubectl --context jvm-lab -n jvm-labs exec job/g1-evacuation-fault -c lab -- jcmd 1 VM.flags
-kubectl --context jvm-lab -n jvm-labs exec job/g1-evacuation-fault -c lab -- jcmd 1 JFR.start name=lab settings=profile filename=/data/observe.jfr
-kubectl --context jvm-lab -n jvm-labs exec job/g1-evacuation-fault -c lab -- jcmd 1 GC.heap_info
-kubectl --context jvm-lab -n jvm-labs exec job/g1-evacuation-fault -c lab -- jcmd 1 VM.native_memory summary
+kubectl --context jvm-lab -n jvm-labs exec job/g1-evacuation-fault -c lab -- env -u JAVA_TOOL_OPTIONS jcmd 1 JFR.start name=lab settings=profile filename=/data/observe.jfr
+kubectl --context jvm-lab -n jvm-labs exec job/g1-evacuation-fault -c lab -- env -u JAVA_TOOL_OPTIONS jcmd 1 VM.version
+kubectl --context jvm-lab -n jvm-labs exec job/g1-evacuation-fault -c lab -- env -u JAVA_TOOL_OPTIONS jcmd 1 VM.flags
+kubectl --context jvm-lab -n jvm-labs exec job/g1-evacuation-fault -c lab -- env -u JAVA_TOOL_OPTIONS jcmd 1 GC.heap_info
+kubectl --context jvm-lab -n jvm-labs exec job/g1-evacuation-fault -c lab -- env -u JAVA_TOOL_OPTIONS jcmd 1 VM.native_memory summary
 ```
 
 确认实际工作结束后，在 JVM 仍存活时导出 JFR 快照：
 
 ```sh
-kubectl --context jvm-lab -n jvm-labs exec job/g1-evacuation-fault -c lab -- jcmd 1 JFR.dump name=lab filename=/data/snapshot.jfr
-kubectl --context jvm-lab -n jvm-labs exec job/g1-evacuation-fault -c lab -- jfr summary /data/snapshot.jfr
+kubectl --context jvm-lab -n jvm-labs exec job/g1-evacuation-fault -c lab -- env -u JAVA_TOOL_OPTIONS jcmd 1 JFR.dump name=lab filename=/data/snapshot.jfr
+kubectl --context jvm-lab -n jvm-labs exec job/g1-evacuation-fault -c lab -- env -u JAVA_TOOL_OPTIONS jfr summary /data/snapshot.jfr
 ```
 
 10 秒窗口可能不足以逐条手工执行，优先增大开始延迟或使用完整 JAVA_TOOL_OPTIONS 配置的启动录制。进入 hold 后才开始 JFR 不能补回故障过程。GC 日志默认写文件的项目见各自 Dockerfile；普通基础项目不一定生成 `/data/gc.log`。
@@ -172,6 +172,6 @@ Job 模板通常不可原地改；更改 args、env 或 resources 后，保存�
 | Completed 后不能 exec | 观察窗口已过；下轮调大 hold，当前只能取容器日志/状态或共享证据卷 |
 | Job 仍 Running，但主容器已经结束 | 是否使用普通 evidence 第二容器；按容器名检查 terminated reason |
 
-当前仓库已验证本机 JDK 与静态清单；当前环境 Docker 引擎不可连接，尚未完成 Minikube smoke、镜像构建或真实 Pod 故障观察。将主流程改为 Pod 不会把历史 Windows 日志变成容器实测。[验证记录](VALIDATION.md)会分别记录这两类证据。
+截至 2026-12-02，已在本机验证 JFR 启动录制、保留期导出与日志隔离，并核对两份 CPU Job 渲染后的配置。Minikube 镜像构建、Pod smoke 与容器故障观测仍待集群实测。[验证记录](VALIDATION.md#pod-取证与-gc-日志回归)
 
 需要修改源码或快速本机对照时，才使用 [Windows 辅助工具](../scripts/README.md)或各项目 Maven Wrapper。它们不替代以上流程。

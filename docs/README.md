@@ -59,6 +59,6 @@
 | [INTERVIEW.md](INTERVIEW.md) | 学完当前章后自测；最后做综合案例 |
 | [PROGRESS.md](PROGRESS.md) | 每章验收后记录掌握度 |
 | [REFERENCES.md](REFERENCES.md) | 深挖规范与源码时查 |
-| [VALIDATION.md](VALIDATION.md) | 核对工程验证范围与限制时查 |
+| [验证记录](VALIDATION.md#pod-取证与-gc-日志回归) | 核对本机 JFR 录制、历史 GC 日志复算结果以及待完成的 Pod 实测 |
 
 **开始学习：** [第 01 章：运行全景](CURRICULUM.md#第-01-章建立-jvm-与进程的全景模型)。

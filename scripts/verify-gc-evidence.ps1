@@ -24,6 +24,7 @@ $signals = Get-GcLogSignals $fixture
 Assert-Condition ($signals.fullGcSummaryLines -eq 2) 'Full start/completion double-counted'
 Assert-Condition ($signals.explicitSystemGcFullLines -eq 1) 'Explicit Full cause misclassified'
 Assert-Condition ($signals.evacuationFailureCollections -eq 1) 'Evacuation GC IDs not deduplicated'
+Assert-Condition ($signals.evacuationFailureMentions -eq 3) 'Evacuation detail mentions miscounted'
 Assert-Condition ($signals.allocationStallEvents -eq 1) 'Stall statistics counted as events'
 $absent = Get-GcLogSignals ''
 Assert-Condition (-not $absent.gcLogEvidenceAvailable -and $null -eq $absent.fullGcSummaryLines) 'Missing logs reported as zero events'
@@ -34,6 +35,17 @@ $workspace = Join-Path $repo ('build/evidence-check-' + [guid]::NewGuid().ToStri
 New-Item -ItemType Directory -Path $workspace -Force | Out-Null
 Push-Location $workspace
 try {
+    # The same evacuation appears on opposite sides of a log rotation.
+    $lines = $fixture -split '\r?\n'
+    $rotatedLog = Join-Path $workspace 'jvm.log.0'
+    $currentLog = Join-Path $workspace 'jvm.log'
+    [IO.File]::WriteAllLines($rotatedLog, [string[]]$lines[0..3])
+    [IO.File]::WriteAllLines($currentLog, [string[]]$lines[4..7])
+    $fromFiles = Get-GcLogSignals -LogFiles @(Get-Item -LiteralPath $currentLog, $rotatedLog)
+    foreach ($property in $signals.PSObject.Properties) {
+        Assert-Condition ($fromFiles.($property.Name) -eq $property.Value) "Rotation changed $($property.Name)"
+    }
+
     $original = @{}
     $injected = @{
         JAVA_TOOL_OPTIONS = '-XX:+UseSerialGC'
@@ -57,13 +69,14 @@ try {
     }
     & $runner -Lab container-budget -Mode fixed -LabArgs @('8') -SkipBuild `
         -EvidenceDir 'relative evidence' -StartDelaySeconds 1 -HoldSeconds 1 -TimeoutSeconds 20 `
-        -JvmArgs @('-Dreview.value=two words "quoted"') | Out-Null
+        -JvmArgs @('-Dreview.value=two words "quoted"', '-Dexpect=caught=java.lang.OutOfMemoryError') | Out-Null
     $resultPath = Join-Path $workspace 'relative evidence/result.json'
     Assert-Condition (Test-Path -LiteralPath $resultPath) 'Evidence resolved against process cwd instead of PowerShell location'
     $result = Get-Content -LiteralPath $resultPath -Raw -Encoding UTF8 | ConvertFrom-Json
     Assert-Condition ($result.completed -and $result.workloadCompleted -and -not $result.timedOut) 'Hold run status incorrect'
     $output = Get-Content -LiteralPath (Join-Path $workspace 'relative evidence/stdout.log') -Raw
     Assert-Condition ($output.Contains('-Dreview.value=two words "quoted"')) 'Native argument quoting lost content'
+    Assert-Condition ($output.Contains('-Dexpect=caught=java.lang.OutOfMemoryError') -and -not $result.caughtOom) 'Echoed JVM argument classified as a caught OOM'
     Assert-Condition ($output.Contains('phase=after holdSeconds=1')) 'PodLauncher hold not reached'
     $before = (Get-FileHash -LiteralPath $resultPath).Hash
     try {
@@ -93,14 +106,16 @@ try {
 
     try {
         & $runner -Lab container-budget -Mode fixed -LabArgs @('not-a-number') -SkipBuild `
-            -EvidenceDir 'invalid workload' | Out-Null
+            -EvidenceDir 'invalid workload' -JvmArgs @('-Xlog:arguments=info:stdout', '-Dexpect=status=completed') | Out-Null
         throw 'Expected nonzero exit'
     } catch {
         if ($_.Exception.Message -notlike 'Process exited *') { throw }
     }
     $result = Get-Content 'invalid workload/result.json' -Raw -Encoding UTF8 | ConvertFrom-Json
+    $output = Get-Content 'invalid workload/stdout.log' -Raw
+    Assert-Condition ($output.Contains('-Dexpect=status=completed')) 'Missing echoed completion marker in regression input'
     Assert-Condition ($result.completed -and -not $result.workloadCompleted -and $result.exitCode -ne 0) 'Process exit confused with workload completion'
 } finally {
     Pop-Location
 }
-Write-Output "PASS: GC evidence counts, missing logs, relative paths/quoting, clean environment/restoration, hold, timeout and overwrite protection. Evidence: $workspace"
+Write-Output "PASS: GC counts across rotated logs, missing logs, exact status markers, relative paths/quoting, environment restoration, hold, timeout and overwrite protection. Evidence: $workspace"
